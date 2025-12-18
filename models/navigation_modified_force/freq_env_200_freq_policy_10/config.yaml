@@ -1,0 +1,33 @@
+env:
+  exp_name: navigation_modified_force
+  name: navigation_modified
+  category: vmas
+  device: cpu
+  num_workers: 8
+  episode_length: 200
+  env_frequency: 200
+  policy_frequency: 10
+  learning:
+    num_iters: 100
+    frames_per_batch: 6000
+    num_epochs: 30
+    minibatch_size: 400
+    eval_frequency: 30
+    eval_num_rollouts: 10
+    writing_frequency: 30
+    lr: 0.0003
+    max_grad_norm: 1.0
+    clip_epsilon: 0.2
+    gamma: 0.99
+    lmbda: 0.9
+    entropy_weight: 0.0001
+    value_weight: 1.0
+    norm_advantage: False
+  model:
+    hidden_size: 256
+    hidden_layers: 2
+  args:
+    velocity_controller: false
+    final_reward: 0.005
+    min_distance_goal: 0.08
+algo_name: ppo

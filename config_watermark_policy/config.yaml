@@ -1,0 +1,66 @@
+model_folder: models/navigation_modified_vel/ # Folder with the config and policy to load
+
+device: cpu # Choose cpu for CPU, cuda for Nvidia GPU, mps for Mac
+environment_device: cpu
+
+ground_truth_actions_glimpses: False # Apply to all analysis
+onboard_sensors_glimpses: True # Apply to all analysis
+remote_camera_feed_glimpses: False # Apply to all analysis
+remote_motion_capture_glimpses: False # WARNING: only for RoboMaster pipeline, will throw an error in simulation
+
+num_workers: 5 # Number of parallel environments ran during analysis
+
+# Perform num_replications rollouts of the watermark
+analysis_episodes:
+    perform_analysis: True
+    num_replications: 10 # Number of replication of the analysis
+    length: 1000 # length of one episode
+    save_gif: False # if True, save gif of every run
+    use_realistic_reset: True # if True, uses a reset with no teleportation and new target when reached
+    run_without_watermarking: True # False only run the watermarked policy
+    same_seed_without_watermarking: False # if True, use same seed for watermarked and non-watermarked environments
+
+# Analysis detection for different lengths
+analysis_length:
+    perform_analysis: False
+    num_replications: 5 # Number of replication of the analysis
+    save_gif: False # if True, save gif of every run
+    use_realistic_reset: True # if True, uses a reset with no teleportation and new target when reached
+    run_without_watermarking: True # False only run the watermarked policy
+    same_seed_without_watermarking: False # if True, use same seed for watermarked and non-watermarked environments
+
+    min_length: 500 # In number of timesteps (so environment dependent)
+    max_length: 5000 # In number of timesteps (so environment dependent)
+    number_intermediate_length: 1
+
+# Analysis parameter sentivity
+analysis_sensitivity:
+    perform_analysis: False
+    num_replications: 5 # Number of replication of the analysis
+    length: 1000 # length of one episode
+    use_realistic_reset: True # if True, uses a reset with no teleportation and new target when reached
+    run_without_watermarking: True # False only run the watermarked policy
+    same_seed_without_watermarking: False # if True, use same seed for watermarked and non-watermarked environments
+
+    param_name: owner_seed # The parameter whose sensitivity is analysed, throw an error is not used by strategy
+    param_values: [42, 68, 92, 167] # The value tested for this parameter
+
+# Analysis detection for different noisy-probes glimpses parameters
+analysis_glimpses:
+    perform_analysis: False
+    num_replications: 5 # Number of replication of the analysis
+    length: 1000 # length of one episode
+    use_realistic_reset: True # if True, uses a reset with no teleportation and new target when reached
+    run_without_watermarking: True # False only run the watermarked policy
+    same_seed_without_watermarking: False # if True, use same seed for watermarked and non-watermarked environments
+
+    noise_values: [0.0, 0.2, 0.4] # Noise on action and observation glimpses
+    ratio_values: [] # [1, 2, 5, 10, 20] # Nb glimpses per observation,  > 1 higher freq, < 1 lower freq
+    offset_values: [0, 10, 50] # Offset of glimpses, in number of steps
+    jitter_values: [0.0, 0.2] # std to sample the interval from a Gaussian with mean 1/glimpses_observation_ratio
+    drop_values: [0.0, 0.1, 0.2] # pourcentage of dropped glimpses
+
+defaults:
+  - watermark: conoco
+  - glimpses: glimpses
+  - _self_

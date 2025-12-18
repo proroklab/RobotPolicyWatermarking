@@ -1,0 +1,46 @@
+env:
+  exp_name: mujoco_halfcheetah_torque
+  name: HalfCheetah-v5_modified_torque
+  category: mujoco
+  device: cpu
+  num_workers: 8
+  episode_length: 1000
+  env_frequency: 100
+  policy_frequency: 20
+  learning:
+    num_iters: 500
+    frames_per_batch: 6000
+    num_epochs: 10
+    minibatch_size: 400
+    eval_frequency: 100
+    eval_num_rollouts: 10
+    writing_frequency: 100
+    lr: 0.0001
+    max_grad_norm: 1.0
+    clip_epsilon: 0.2
+    gamma: 0.99
+    lmbda: 0.9
+    entropy_weight: 0.0001
+    value_weight: 1.0
+    norm_advantage: False
+  model:
+    hidden_size: 256
+    hidden_layers: 2
+  args:
+    ctrl_cost_weight: 0.1
+    use_randomisation: false
+    gravity_z_min: -12.0
+    gravity_z_max: -8.0
+    dof_damping_min: 0.5
+    dof_damping_max: 2.0
+    friction_min: 0.5
+    friction_max: 1.5
+    mass_min: 0.7
+    mass_max: 1.3
+    actuator_strength_min: 0.7
+    actuator_strength_max: 1.3
+    joint_stiffness_min: 0.7
+    joint_stiffness_max: 1.3
+    joint_limit_min: 0.95
+    joint_limit_max: 1.05
+algo_name: ppo

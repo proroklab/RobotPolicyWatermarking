@@ -1,0 +1,4 @@
+name: multi_sine_wave
+
+args:
+    owner_seed: 167 # The seed of the watermark owner's random number generator (known to the auditor)

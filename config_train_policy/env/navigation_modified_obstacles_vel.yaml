@@ -1,0 +1,43 @@
+exp_name: navigation_modified_obstacles_vel
+name: navigation_modified_obstacles
+category: vmas
+num_workers: 8
+episode_length: 200
+env_frequency: 20 # Default is 20 (i.e. delta_t 0.05)
+policy_frequency: 20 # Default is 20 (i.e. action_repeat of 1)
+
+learning:
+    num_iters: 50 # Number of sampling and training iterations
+    frames_per_batch: 6000 # Number of frames collected per training iteration
+
+    num_epochs: 30 # Number of optimization steps per training iteration
+    minibatch_size: 400 # Size of the mini-batches in each optimization step
+
+    eval_frequency: 20 # Number of iterations between test evaluations
+    eval_num_rollouts: 10 # Number of rollouts per test evaluations
+    writing_frequency: 20 # Number of iterations between file writing
+
+    lr: 0.0003
+    max_grad_norm: 1.0
+    clip_epsilon: 0.2
+    gamma: 0.99
+    lmbda: 0.9
+    entropy_weight: 0.01
+    value_weight: 1.0
+    norm_advantage: True
+
+model:
+    hidden_size: 256
+    hidden_layers: 2
+
+args:
+    velocity_controller: True # Has to be True for velocity control
+
+    final_reward: 0.005 # Final reward for reaching the goal, default is 0.005
+    min_distance_goal: 0.08 # Minimum distance to goal to succeed
+
+    n_obstacles: 8 # Number of fixed obstacles
+    agent_collision_penalty: -0.005 # Penalty for collisions
+
+    obstacle_smooth_collision_scale: 0.5 # Distance scale for shaping the obstacle penalty
+    obstacle_smooth_collision_penalty: -0.005 # Penalty for smooth collisions

@@ -1,0 +1,16 @@
+name: conoco
+
+args:
+    owner_seed: 167 # The seed of the watermark owner's random number generator (known to the auditor)
+
+    # Filter Parameters (determines w_k)
+    band_min: 0.01
+    band_max: 2.49  # should be <= 1/2 glimpse frequency for maximum detection
+
+    # CSD Parameters
+    csd_nperseg: 256 # The  length of the window for the CSD calculation
+    csd_window: "boxcar" # Some options: hann, gaussian, hamming, exponential, boxcar
+                         # see https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.get_window.html#scipy.signal.get_window for list
+
+    # Periodicity Parameters
+    period_length: 0 # 0 means no periodicity

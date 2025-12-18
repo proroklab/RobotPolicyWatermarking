@@ -1,0 +1,395 @@
+#  Copyright (c) 2022-2024.
+#  ProrokLab (https://www.proroklab.org/)
+#  All rights reserved.
+import typing
+from typing import Dict, List, Tuple
+
+import torch
+from torch import Tensor
+from vmas import render_interactively
+from vmas.simulator.core import Agent, Box, Landmark, Sphere, World
+from vmas.simulator.dynamics.holonomic import Holonomic
+from vmas.simulator.scenario import BaseScenario
+from vmas.simulator.utils import Color, ScenarioUtils, TorchUtils
+
+from environments.vmas_modified_scenarios.velocity_controller import VelocityController
+
+if typing.TYPE_CHECKING:
+    from vmas.simulator.rendering import Geom
+
+
+class Scenario(BaseScenario):
+
+    def make_world(self, batch_dim: int, device: torch.device, **kwargs):
+
+        self.dt = kwargs.pop("dt")
+        assert self.dt is not None, "!!!ERROR!!! Modified scenarios require a dt."
+        self.policy_dt = kwargs.pop("policy_dt")
+        assert (
+            self.policy_dt is not None
+        ), "!!!ERROR!!! Modified scenarios require a policy_dt."
+
+        # Robomaster
+        self.v_range = kwargs.pop("v_range", 1)
+        self.a_range = kwargs.pop("a_range", 1)
+        self.box_agents = kwargs.pop("box_agents", False)
+        self.linear_friction = kwargs.pop("linear_friction", 0.1)
+        self.min_input_norm = kwargs.pop("min_input_norm", 0.08)
+        self.edge_radius = kwargs.pop("edge_radius", 2)
+        self.min_distance_goal = kwargs.pop("min_distance_goal", 0.08)
+        self.agent_radius = 0.16
+        self.agent_box_length = 0.32
+        self.agent_box_width = 0.24
+
+        # Controller
+        self.use_velocity_controller = kwargs.pop("velocity_controller", False)
+        controller_params = [2, 6, 0.002]
+        self.f_range = self.a_range + self.linear_friction
+        self.u_range = self.v_range if self.use_velocity_controller else self.f_range
+
+        self.plot_grid = True
+        self.viewer_zoom = 1.9
+        self.visualize_semidims = True
+        self.n_agents = kwargs.pop("n_agents", 1)
+
+        self.pos_shaping_factor = kwargs.pop("pos_shaping_factor", 1)
+        self.final_reward = kwargs.pop("final_reward", 0.005)
+        self.agent_collision_penalty = kwargs.pop("agent_collision_penalty", -1)
+
+        self.min_distance_between_entities = self.agent_radius * 2 + 0.2
+        self.world_semidim = 3
+        self.min_collision_distance = 0.05
+
+        # Make world
+        world = World(
+            batch_dim,
+            device,
+            drag=0,
+            dt=self.dt,
+            linear_friction=self.linear_friction,
+            substeps=16 if self.box_agents else 5,
+            collision_force=100000 if self.box_agents else 500,
+            x_semidim=self.world_semidim,
+            y_semidim=self.world_semidim,
+        )
+
+        known_colors = [
+            (0.22, 0.49, 0.72),
+            (1.00, 0.50, 0),
+            (0.30, 0.69, 0.29),
+            (0.97, 0.51, 0.75),
+            (0.60, 0.31, 0.64),
+            (0.89, 0.10, 0.11),
+            (0.87, 0.87, 0),
+        ]
+        colors = torch.randn(
+            (max(self.n_agents - len(known_colors), 0), 3), device=device
+        )
+
+        # Add agents
+        for i in range(self.n_agents):
+            color = (
+                known_colors[i]
+                if i < len(known_colors)
+                else colors[i - len(known_colors)]
+            )
+
+            # Constraint: all agents have same action range and multiplier
+            agent = Agent(
+                name=f"agent_{i}",
+                collide=True,
+                color=color,
+                rotatable=False,
+                shape=(
+                    Sphere(radius=self.agent_radius)
+                    if not self.box_agents
+                    else Box(length=self.agent_box_length, width=self.agent_box_width)
+                ),
+                u_range=self.u_range,
+                f_range=self.f_range,
+                v_range=self.v_range,
+                render_action=False,
+                dynamics=Holonomic(),
+            )
+            if self.use_velocity_controller:
+                agent.controller = VelocityController(
+                    agent=agent,
+                    world=world,
+                    policy_dt=self.policy_dt,
+                    ctrl_params=controller_params,
+                    pid_form="standard",
+                )
+
+            agent.pos_rew = torch.zeros(batch_dim, device=device)
+            agent.agent_collision_rew = agent.pos_rew.clone()
+            agent.final_rew = agent.pos_rew.clone()
+
+            world.add_agent(agent)
+
+            # Add goals
+            goal = Landmark(
+                name=f"goal {i}", collide=False, color=color, shape=Sphere(radius=0.05)
+            )
+            world.add_landmark(goal)
+            agent.goal = goal
+
+        # Realistic Reset (used for watermarking only)
+        self.realistic_reset = kwargs.pop("realistic_reset", False)
+        if self.realistic_reset:
+            print("    Using realistic reset without teleportation of the agent.")
+        self.latest_position = [agent.state.pos for agent in world.agents]
+
+        ScenarioUtils.check_kwargs_consumed(kwargs)
+        return world
+
+    def reset_world_at(self, env_index: int = None):
+        # print("reset_world_at")
+
+        # If standard RL reset
+        if not self.realistic_reset:
+
+            ScenarioUtils.spawn_entities_randomly(
+                self.world.agents,
+                self.world,
+                env_index,
+                self.min_distance_between_entities,
+                (-self.world_semidim, self.world_semidim),
+                (-self.world_semidim, self.world_semidim),
+            )
+
+            occupied_positions = torch.stack(
+                [agent.state.pos for agent in self.world.agents], dim=1
+            )
+            if env_index is not None:
+                occupied_positions = occupied_positions[env_index].unsqueeze(0)
+
+            goal_poses = []
+            for _ in self.world.agents:
+                position = ScenarioUtils.find_random_pos_for_entity(
+                    occupied_positions=occupied_positions,
+                    env_index=env_index,
+                    world=self.world,
+                    min_dist_between_entities=self.min_distance_between_entities,
+                    x_bounds=(-self.world_semidim, self.world_semidim),
+                    y_bounds=(-self.world_semidim, self.world_semidim),
+                )
+                goal_poses.append(position.squeeze(1))
+                occupied_positions = torch.cat([occupied_positions, position], dim=1)
+
+            for i, agent in enumerate(self.world.agents):
+                if self.use_velocity_controller:
+                    agent.controller.reset(env_index)
+
+                agent.goal.set_pos(goal_poses[i], batch_index=env_index)
+
+                if env_index is None:
+                    agent.pos_shaping = (
+                        torch.linalg.vector_norm(
+                            agent.state.pos - agent.goal.state.pos,
+                            dim=1,
+                        )
+                        * self.pos_shaping_factor
+                    )
+                else:
+                    agent.pos_shaping[env_index] = (
+                        torch.linalg.vector_norm(
+                            agent.state.pos[env_index] - agent.goal.state.pos[env_index]
+                        )
+                        * self.pos_shaping_factor
+                    )
+
+        # If realistic reset for watermarking
+        else:
+            # Place the agent back where they were before the reset
+            for i, agent in enumerate(self.world.agents):
+                agent.state.pos = self.latest_position[i]
+
+            # Randomly place the goals
+            occupied_positions = torch.stack(
+                [agent.state.pos for agent in self.world.agents], dim=1
+            )
+            if env_index is not None:
+                occupied_positions = occupied_positions[env_index].unsqueeze(0)
+
+            goal_poses = []
+            for _ in self.world.agents:
+                position = ScenarioUtils.find_random_pos_for_entity(
+                    occupied_positions=occupied_positions,
+                    env_index=env_index,
+                    world=self.world,
+                    min_dist_between_entities=self.min_distance_between_entities,
+                    x_bounds=(-self.world_semidim, self.world_semidim),
+                    y_bounds=(-self.world_semidim, self.world_semidim),
+                )
+                goal_poses.append(position.squeeze(1))
+                occupied_positions = torch.cat([occupied_positions, position], dim=1)
+
+            for i, agent in enumerate(self.world.agents):
+                if self.use_velocity_controller:
+                    agent.controller.reset(env_index)
+
+                agent.goal.set_pos(goal_poses[i], batch_index=env_index)
+
+                if env_index is None:
+                    agent.pos_shaping = (
+                        torch.linalg.vector_norm(
+                            agent.state.pos - agent.goal.state.pos,
+                            dim=1,
+                        )
+                        * self.pos_shaping_factor
+                    )
+                else:
+                    agent.pos_shaping[env_index] = (
+                        torch.linalg.vector_norm(
+                            agent.state.pos[env_index] - agent.goal.state.pos[env_index]
+                        )
+                        * self.pos_shaping_factor
+                    )
+
+    def process_action(self, agent: Agent):
+
+        if self.use_velocity_controller:
+
+            # Clamp square to circle
+            agent.action.u = TorchUtils.clamp_with_norm(
+                agent.action.u, agent.action.u_range
+            )
+
+            # Zero small input
+            action_norm = torch.linalg.vector_norm(agent.action.u, dim=1)
+            agent.action.u[action_norm < self.min_input_norm] = 0
+
+            # Reset controller
+            vel_is_zero = torch.linalg.vector_norm(agent.action.u, dim=1) < 1e-3
+            agent.controller.reset(vel_is_zero)
+
+            agent.controller.process_force()
+
+    def reward(self, agent: Agent):
+        is_first = agent == self.world.agents[0]
+
+        if is_first:
+            for a in self.world.agents:
+                self.agent_reward(a)
+                a.agent_collision_rew[:] = 0
+
+            for i, a in enumerate(self.world.agents):
+                for j, b in enumerate(self.world.agents):
+                    if i <= j:
+                        continue
+                    distance = self.world.get_distance(a, b)
+                    a.agent_collision_rew[
+                        distance <= self.min_collision_distance
+                    ] += self.agent_collision_penalty
+                    b.agent_collision_rew[
+                        distance <= self.min_collision_distance
+                    ] += self.agent_collision_penalty
+
+        return agent.pos_rew + agent.final_rew + agent.agent_collision_rew
+
+    def agent_reward(self, agent: Agent):
+        agent.distance_to_goal = torch.linalg.vector_norm(
+            agent.state.pos - agent.goal.state.pos,
+            dim=-1,
+        )
+        agent.on_goal = agent.distance_to_goal < self.min_distance_goal
+
+        agent.final_rew = torch.where(
+            agent.on_goal, self.final_reward, torch.zeros_like(agent.final_rew)
+        )
+
+        pos_shaping = agent.distance_to_goal * self.pos_shaping_factor
+        agent.pos_rew = agent.pos_shaping - pos_shaping
+        agent.pos_shaping = pos_shaping
+
+    def observation(self, agent: Agent):
+        self.latest_position = [agent.state.pos for agent in self.world.agents]
+        return torch.cat(
+            [
+                agent.state.pos,
+                agent.state.vel,
+                agent.state.pos - agent.goal.state.pos,
+            ],
+            dim=-1,
+        )
+
+    def info(self, agent: Agent) -> Dict[str, Tensor]:
+        return {
+            "success": self.success(),
+            "pos_rew": agent.pos_rew,
+            "final_rew": agent.final_rew,
+            "collision_rew": agent.agent_collision_rew,
+        }
+
+    def extra_render(self, env_index: int = 0) -> "List[Geom]":
+        from vmas.simulator import rendering
+
+        geoms: List[Geom] = []
+
+        # Communication lines
+        for i, agent1 in enumerate(self.world.agents):
+            for j, agent2 in enumerate(self.world.agents):
+                if j <= i:
+                    continue
+                agent_dist = torch.linalg.vector_norm(
+                    agent1.state.pos - agent2.state.pos, dim=-1
+                )
+                if agent_dist[env_index] <= self.edge_radius:
+                    color = Color.BLACK.value
+                    line = rendering.Line(
+                        (agent1.state.pos[env_index]),
+                        (agent2.state.pos[env_index]),
+                        width=1,
+                    )
+                    xform = rendering.Transform()
+                    line.add_attr(xform)
+                    line.set_color(*color)
+                    geoms.append(line)
+
+        return geoms
+
+    def success(self):
+        return torch.stack(
+            [
+                torch.linalg.vector_norm(
+                    agent.state.pos - agent.goal.state.pos,
+                    dim=-1,
+                )
+                < self.min_distance_goal
+                for agent in self.world.agents
+            ],
+            dim=-1,
+        ).all(-1)
+
+    def get_pixel_pos(
+        self, pos_x: float, pos_y: float, image_width: int, image_height: int
+    ) -> Tuple[int, int]:
+        view_side = self.viewer_zoom * self.viewer_zoom
+        pos_x = (pos_x + view_side) / (2 * view_side)
+        pos_y = (pos_y + view_side) / (2 * view_side)
+        pos_x = int(pos_x * image_width)
+        pos_y = int((1 - pos_y) * image_height)
+        return pos_x, pos_y
+
+    def get_agent_pixel_size(self, image_width: int, image_height: int) -> int:
+        pixel_per_x_unit, pixel_per_y_unit = self.get_pixel_per_unit(
+            image_width=image_width, image_height=image_height
+        )
+        agent_size_x = self.agent_radius if self.box_agents else self.agent_box_length
+        agent_size_y = self.agent_radius if self.box_agents else self.agent_box_width
+        agent_pixel_size_x = int(agent_size_x * pixel_per_x_unit)
+        agent_pixel_size_y = int(agent_size_y * pixel_per_y_unit)
+        return max(agent_pixel_size_x, agent_pixel_size_y)
+
+    def get_pixel_per_unit(
+        self, image_width: int, image_height: int
+    ) -> Tuple[float, float]:
+        view_total_size = self.viewer_zoom * self.viewer_zoom * 2
+        return image_width / view_total_size, image_height / view_total_size
+
+
+if __name__ == "__main__":
+    render_interactively(
+        __file__,
+        control_two_agents=True,
+    )

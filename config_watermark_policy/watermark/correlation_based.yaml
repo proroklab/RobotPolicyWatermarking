@@ -1,0 +1,9 @@
+name: correlation_based
+
+args:
+    owner_seed: 42 # The seed of the watermark owner's random number generator (known to the auditor)
+
+    candidates_f_min: 1 # Policy frequency minimum candidate
+    candidates_f_max: 51 # Policy frequency maximum candidate
+
+    number_repetition: 1 # Number of policy call to repeat the same watermark

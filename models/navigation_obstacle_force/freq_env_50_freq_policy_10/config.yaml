@@ -1,0 +1,37 @@
+env:
+  exp_name: navigation_modified_obstacles_force
+  name: navigation_modified_obstacles
+  category: vmas
+  device: cpu
+  num_workers: 10
+  episode_length: 200
+  env_frequency: 50
+  policy_frequency: 10
+  learning:
+    num_iters: 500
+    frames_per_batch: 6000
+    num_epochs: 30
+    minibatch_size: 400
+    eval_frequency: 20
+    eval_num_rollouts: 10
+    writing_frequency: 20
+    lr: 0.0003
+    max_grad_norm: 1.0
+    clip_epsilon: 0.2
+    gamma: 0.99
+    lmbda: 0.9
+    entropy_weight: 0.01
+    value_weight: 1.0
+    norm_advantage: true
+  model:
+    hidden_size: 256
+    hidden_layers: 2
+  args:
+    velocity_controller: false
+    final_reward: 0.005
+    min_distance_goal: 0.08
+    n_obstacles: 8
+    agent_collision_penalty: -0.005
+    obstacle_smooth_collision_scale: 0.5
+    obstacle_smooth_collision_penalty: -0.005
+algo_name: ppo

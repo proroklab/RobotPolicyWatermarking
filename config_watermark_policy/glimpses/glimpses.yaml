@@ -1,0 +1,33 @@
+glimpses_policy_ratio: 5 # Ratio of glimpses per policy call
+
+use_glimpses_ratio_policy: True # If False, load a policy trained for ratio 1
+use_down_up_sampling_glimpses: False # If True, use down- or up-sampling, if False load env with correct ratio
+
+glimpses_jitter_std: 0.0 # If glimpses_jitter=True, std to sample the jitter
+
+glimpses_offset: 0 # Offset of glimpses, in number of steps
+
+glimpses_drop: 0.0 # Dropped glimpses, in number of steps
+
+glimpses_noise_std: 0.0 # Additional Gaussian noise on glimpses
+
+# Parameters to extract velocity estimates from videos
+video_extractor:
+
+    use_template_matching: True # If True, use template matching, if False, using Lucas-Kanade Optical Flow
+    use_kalman: True # If False, will use kalman only when loosing the tracked object. If True, use all the time
+
+    bodies_width_factor: 1.2 # factor to multiply the body width to ensure tracking, should be > 1
+    num_workers: 4 # Number of workers to parallelise the analysis
+
+    # Kalman filter parameters
+    kalman_process_noise_std: 6.0 # std of process noise; models uncertainty in the object's motion model
+    kalman_measurement_noise_std: 0.8 # std of measurement noise; models uncertainty in the measurements
+    kalman_initial_velocity_uncertainty: 1000 # initial uncertainty of the velocity components
+
+    # Lucas-Kanade Optical Flow parameters
+    lk_optical_flow_max_iterations: 20 # max iterations to find a solution for a single feature
+    lk_optical_flow_epsilon: 0.03 # stop iterations if change between consecutive iterations is less than epsilon pixels
+
+    use_calibration: False # Enable or disable camera calibration for undistorting frames
+    calibration_file: 'robomaster_scripts/camera_calibration.npz' # Path to the camera calibration file

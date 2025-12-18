@@ -1,0 +1,8 @@
+name: tournament_based
+
+args:
+    owner_seed: 42 # Use to initialise the g function for each user
+    num_layers: 4 # Number of g-values layers
+    g_functions_family: "smooth_sampled_gaussian" # Family of g-functions
+    g_functions_args:
+        gaussian_sinusoid_sampled_waves: 12 # for smooth_sampled_gaussian family, number of waves in the smooth function to get Gaussian parameters

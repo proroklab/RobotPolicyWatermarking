@@ -1,0 +1,8 @@
+algo_name: ppo
+
+device: cpu
+environment_device: cpu
+
+defaults:
+  - env: navigation_modified_vel
+  - _self_
